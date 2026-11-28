@@ -1,41 +1,39 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Dependencies
+node_modules/
+.npm-cache/
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+# Build outputs
+.next/
+dist/
+apps/android/build/
+apps/ios/build/
+shared/build/
 
-# testing
-/coverage
+# Gradle
+.gradle/
+.gradle-cache/
+.tools/
+local.properties
 
-# next.js
-/.next/
-/out/
+# IDE
+.idea/
+*.iml
+.vscode/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
 
-# production
-/build
+# Environment
+.env
+.env.local
+.env.production
 
-# misc
+# Database
+prisma/dev.db
+prisma/dev.db-journal
+
+# OS
 .DS_Store
-*.pem
+Thumbs.db
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# env files (can opt-in for committing if needed)
-.env*
-
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# Debug APK (too large for repo)
+*.apk

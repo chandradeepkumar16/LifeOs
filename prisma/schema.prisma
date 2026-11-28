@@ -1,0 +1,395 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile             Profile?
+  passwordResetTokens PasswordResetToken[]
+  householdMembers    HouseholdMember[]
+  invitationsSent     Invitation[]         @relation("InvitedBy")
+  documents           Document[]           @relation("DocumentCreator")
+  bills               Bill[]
+  subscriptions       Subscription[]
+  purchases           Purchase[]
+  warranties          Warranty[]
+  assets              Asset[]
+  reminders           Reminder[]
+  notifications       Notification[]
+  activityLogs        ActivityLog[]
+}
+
+model Profile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone            String?
+  country          String   @default("IN")
+  currency         String   @default("INR")
+  timezone         String   @default("Asia/Kolkata")
+  emailAlerts      Boolean  @default(true)
+  browserAlerts    Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Household {
+  id        String   @id @default(cuid())
+  name      String
+  currency  String   @default("INR")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members       HouseholdMember[]
+  invitations   Invitation[]
+  documents     Document[]
+  bills         Bill[]
+  subscriptions Subscription[]
+  purchases     Purchase[]
+  warranties    Warranty[]
+  assets        Asset[]
+  reminders     Reminder[]
+  activityLogs  ActivityLog[]
+}
+
+model HouseholdMember {
+  id          String    @id @default(cuid())
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name        String
+  email       String?
+  relation    String    @default("Self")
+  role        String    @default("MEMBER") // OWNER | ADMIN | MEMBER | VIEWER
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  documents Document[] @relation("DocumentOwnerMember")
+  assets    Asset[]    @relation("AssetOwnerMember")
+
+  @@unique([householdId, userId])
+  @@index([householdId])
+  @@index([userId])
+}
+
+model Invitation {
+  id          String    @id @default(cuid())
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  email       String
+  role        String    @default("MEMBER")
+  token       String    @unique
+  status      String    @default("PENDING") // PENDING | ACCEPTED | REJECTED | REVOKED
+  invitedById String
+  invitedBy   User      @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([householdId])
+  @@index([email])
+}
+
+model Document {
+  id             String           @id @default(cuid())
+  householdId    String
+  household      Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById    String
+  createdBy      User             @relation("DocumentCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  ownerMemberId  String?
+  ownerMember    HouseholdMember? @relation("DocumentOwnerMember", fields: [ownerMemberId], references: [id], onDelete: SetNull)
+  name           String
+  category       String           // IDENTITY | FINANCIAL | INSURANCE | MEDICAL | PROPERTY | EDUCATION | VEHICLE | EMPLOYMENT | LEGAL | RECEIPTS | OTHER
+  issuer         String?
+  issueDate      DateTime?
+  expiryDate     DateTime?
+  documentNumber String?
+  notes          String?
+  aiSummary      String?
+  aiConfidence   Float?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  versions    DocumentVersion[]
+  tags        Tag[]
+  attachments FileAttachment[]
+  reminders   Reminder[]
+  assets      Asset[]           @relation("AssetDocuments")
+
+  @@index([householdId])
+  @@index([category])
+  @@index([expiryDate])
+}
+
+model DocumentVersion {
+  id           String          @id @default(cuid())
+  documentId   String
+  document     Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  version      Int
+  attachmentId String
+  attachment   FileAttachment  @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  notes        String?
+  createdAt    DateTime        @default(now())
+
+  @@unique([documentId, version])
+  @@index([documentId])
+}
+
+model FileAttachment {
+  id           String   @id @default(cuid())
+  householdId  String
+  originalName String
+  safeName     String   @unique
+  mimeType     String
+  sizeBytes    Int
+  storagePath  String
+  createdAt    DateTime @default(now())
+
+  documentId       String?
+  document         Document?         @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  documentVersions DocumentVersion[]
+  billPayments     BillPayment[]
+  purchases        Purchase[]
+
+  @@index([householdId])
+}
+
+model Tag {
+  id         String     @id @default(cuid())
+  name       String     @unique
+  documents  Document[]
+}
+
+model Bill {
+  id          String    @id @default(cuid())
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  title       String
+  category    String    // ELECTRICITY | WATER | GAS | INTERNET | MOBILE | CREDIT_CARD | RENT | SCHOOL_FEES | INSURANCE | OTHER
+  provider    String?
+  amount      Float
+  currency    String    @default("INR")
+  dueDate     DateTime
+  frequency   String    @default("MONTHLY") // ONE_TIME | MONTHLY | QUARTERLY | YEARLY
+  status      String    @default("PENDING") // PENDING | PAID | OVERDUE
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  payments  BillPayment[]
+  reminders Reminder[]
+
+  @@index([householdId])
+  @@index([dueDate])
+  @@index([status])
+}
+
+model BillPayment {
+  id           String          @id @default(cuid())
+  billId       String
+  bill         Bill            @relation(fields: [billId], references: [id], onDelete: Cascade)
+  amount       Float
+  paidDate     DateTime        @default(now())
+  method       String?
+  reference    String?
+  attachmentId String?
+  attachment   FileAttachment? @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+
+  @@index([billId])
+}
+
+model Subscription {
+  id                 String    @id @default(cuid())
+  householdId        String
+  household          Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById        String
+  createdBy          User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  serviceName        String
+  category           String    // STREAMING | SOFTWARE | FITNESS | CLOUD | INSURANCE | NEWS | OTHER
+  amount             Float
+  currency           String    @default("INR")
+  billingCycle       String    @default("MONTHLY") // WEEKLY | MONTHLY | QUARTERLY | YEARLY
+  nextBillingDate    DateTime
+  startDate          DateTime  @default(now())
+  paymentMethod      String?
+  cancellationInfo   String?
+  status             String    @default("ACTIVE") // ACTIVE | PAUSED | CANCELLED
+  notes              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  reminders Reminder[]
+
+  @@index([householdId])
+  @@index([nextBillingDate])
+  @@index([status])
+}
+
+model Purchase {
+  id               String          @id @default(cuid())
+  householdId      String
+  household        Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById      String
+  createdBy        User            @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  productName      String
+  brand            String?
+  category         String          @default("ELECTRONICS")
+  purchaseDate     DateTime
+  amount           Float
+  currency         String          @default("INR")
+  merchant         String?
+  serialNumber     String?
+  notes            String?
+  invoiceId        String?
+  invoice          FileAttachment? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  assetId          String?
+  asset            Asset?          @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  warranty Warranty?
+
+  @@index([householdId])
+}
+
+model Warranty {
+  id             String    @id @default(cuid())
+  householdId    String
+  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById    String
+  createdBy      User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  purchaseId     String?   @unique
+  purchase       Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  assetId        String?
+  asset          Asset?    @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  productName    String
+  provider       String?
+  durationMonths Int
+  expiryDate     DateTime
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  reminders Reminder[]
+
+  @@index([householdId])
+  @@index([expiryDate])
+}
+
+model Asset {
+  id               String           @id @default(cuid())
+  householdId      String
+  household        Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById      String
+  createdBy        User             @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  ownerMemberId    String?
+  ownerMember      HouseholdMember? @relation("AssetOwnerMember", fields: [ownerMemberId], references: [id], onDelete: SetNull)
+  name             String
+  category         String           // LAPTOP | SMARTPHONE | TV | APPLIANCE | FURNITURE | VEHICLE | PROPERTY | OTHER
+  brand            String?
+  model            String?
+  purchaseDate     DateTime?
+  purchasePrice    Float?
+  currency         String           @default("INR")
+  serialNumber     String?
+  maintenanceNotes String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  purchases  Purchase[]
+  warranties Warranty[]
+  documents  Document[] @relation("AssetDocuments")
+
+  @@index([householdId])
+}
+
+model Reminder {
+  id             String        @id @default(cuid())
+  householdId    String
+  household      Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById    String
+  createdBy      User          @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  dueDate        DateTime
+  recurrence     String        @default("NONE") // NONE | DAILY | WEEKLY | MONTHLY | YEARLY
+  offsetDays     Int           @default(0) // 30, 15, 7, 1, 0
+  status         String        @default("PENDING") // PENDING | COMPLETED | DISMISSED
+  documentId     String?
+  document       Document?     @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  billId         String?
+  bill           Bill?         @relation(fields: [billId], references: [id], onDelete: SetNull)
+  subscriptionId String?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  warrantyId     String?
+  warranty       Warranty?     @relation(fields: [warrantyId], references: [id], onDelete: SetNull)
+  lastTriggeredAt DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  notifications Notification[]
+
+  @@index([householdId])
+  @@index([dueDate])
+  @@index([status])
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reminderId  String?
+  reminder    Reminder? @relation(fields: [reminderId], references: [id], onDelete: SetNull)
+  title       String
+  message     String
+  channel     String    @default("IN_APP") // IN_APP | EMAIL | BROWSER
+  status      String    @default("SENT") // PENDING | SENT | FAILED | READ
+  retryCount  Int       @default(0)
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([userId, reminderId, channel])
+  @@index([userId, status])
+}
+
+model ActivityLog {
+  id          String    @id @default(cuid())
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action      String
+  entityType  String
+  entityId    String?
+  summary     String
+  createdAt   DateTime  @default(now())
+
+  @@index([householdId, createdAt])
+}
